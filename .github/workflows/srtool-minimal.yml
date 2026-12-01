@@ -1,0 +1,84 @@
+name: Reproducible runtime build (reduced spec 100)
+
+# Kabocha spec 100 (referendum 13): runtime-minimal/, no wake build,
+# because the chain is producing blocks and takes the code by referendum
+# (parachainSystem.authorizeUpgrade(hash)) followed by enactAuthorizedUpgrade(code).
+# The hash in the digest is the one the referendum may authorise, and nothing else.
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["minimal-v*"]
+
+permissions:
+  contents: write
+
+env:
+  SRTOOL_TAG: "1.93.0"
+
+jobs:
+  srtool:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - uses: actions/checkout@v4
+        with:
+          path: kabocha
+
+      - name: Security gate (a missing fix stops the build)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node kabocha/scripts/check-security-backports.mjs
+
+      - name: Prepare polkadot-sdk at the pinned commit
+        env:
+          RUNTIME_DIR: runtime-minimal
+        run: bash kabocha/scripts/prepare-sdk.sh sdk
+
+      - name: Srtool build
+        id: srtool
+        uses: chevdor/srtool-actions@48e9baed50ca414936dfac59d34d8b9bbe581abd # v0.9.2
+        with:
+          chain: kabocha
+          package: kabocha-runtime
+          workdir: sdk
+          runtime_dir: templates/kabocha-runtime
+          tag: ${{ env.SRTOOL_TAG }}
+
+      - name: Digest
+        env:
+          SRTOOL_JSON: ${{ steps.srtool.outputs.json }}
+        run: |
+          mkdir -p out
+          echo "$SRTOOL_JSON" | jq > out/kabocha-minimal-srtool-digest.json
+          cp "sdk/${{ steps.srtool.outputs.wasm_compressed }}" out/kabocha_runtime_minimal.compact.compressed.wasm
+          test "$(jq -r '.runtimes.compressed.subwasm.core_version.specVersion' out/kabocha-minimal-srtool-digest.json)" = 100
+          HASH=$(jq -r '.runtimes.compressed.blake2_256' out/kabocha-minimal-srtool-digest.json)
+          # The referendum's call: parachainSystem.authorizeUpgrade(hash), pallet 1 call 2 on spec 28.
+          echo "0x0102${HASH#0x}" > out/authorize-upgrade-call.txt
+          {
+            echo "### Kabocha reduced spec 100 (srtool ${SRTOOL_TAG})"
+            echo
+            echo "| spec | blake2-256 (compressed) | bytes |"
+            echo "| --- | --- | --- |"
+            jq -r '"| \(.runtimes.compressed.subwasm.core_version.specVersion) | `\(.runtimes.compressed.blake2_256)` | \(.runtimes.compressed.size) |"' out/kabocha-minimal-srtool-digest.json
+            echo
+            echo "authorizeUpgrade call (spec 28): \`$(cat out/authorize-upgrade-call.txt)\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kabocha-runtime-minimal-srtool
+          path: out/
+
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" out/* --repo "${GITHUB_REPOSITORY}" \
+            --title "${GITHUB_REF_NAME}" --notes-file out/kabocha-minimal-srtool-digest.json

@@ -1,0 +1,42 @@
+{
+  "_read": "Read by scripts/check-security-backports.mjs, gate 2 in docs/upgrade-path.md. `required` must be in the pinned commit. `reviewed` lists later release-branch commits touching code this runtime compiles, each with a decision, so a new one stops the build until someone has read it.",
+  "required": [
+    {
+      "pr": 11910,
+      "backport": 13531,
+      "commit": "8b1e7b1d4e2170a0e230921d8787ea9f2a430dd5",
+      "what": "XCM executor could drop a withdrawn credit, lowering recorded supply while balances stayed put. Used against dotUSD on Polkadot Asset Hub, 24 October 2026. On Kabocha a dropped KAB credit would lower total issuance, which sets referendum turnout.",
+      "added": "2026-11-03"
+    },
+    {
+      "pr": 13704,
+      "backport": 13773,
+      "commit": "b2ecc726538c9cc50402c33ee2f9d5063c2f3e9a",
+      "what": "XCM executor rollback hardening: roll back delivery fees on failed BuyExecution/reports, fail ExportMessage on delivery failure, run remaining storage-mutating instructions transactionally.",
+      "added": "2026-11-22"
+    },
+    {
+      "pr": 13230,
+      "backport": 13743,
+      "commit": "c195c556036c4d567b18652e50dfdab729b742d7",
+      "what": "Dust accounting in fungible/fungibles transfers and approvals: prevents total issuance drifting above the sum of balances when a debit is promoted to the full balance.",
+      "added": "2026-11-22"
+    },
+    {
+      "pr": 13816,
+      "backport": 13957,
+      "commit": "5de293516ac17c4375e3ae232c8a4cb1c3e9114b",
+      "what": "XCMP queue: export the concatenated-opaque capability notification only when the HRMP channel has byte capacity for it, so a busy channel cannot carry an over-size page. Kabocha opens HRMP channels (Asset Hub, Kreivo, Coretime) by referendum after spec 100. No configuration change or migration.",
+      "added": "2026-11-25"
+    }
+  ],
+  "reviewed": [
+    {
+      "commit": "ff65b87ded861c35275dab454ce2dea6b3f46d55",
+      "pr": 13715,
+      "title": "[stable2606] Post crates release activities for stable2606-4",
+      "reviewed": "2026-11-09",
+      "decision": "Stay on the pin. The four compiled-path files it touches (xcm-executor, pallet-balances, frame-support, pallet-xcm-precompiles Cargo.toml) change only the crate version number, no code, so the runtime is the same either way."
+    }
+  ]
+}
